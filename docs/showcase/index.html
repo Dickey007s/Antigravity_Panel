@@ -1608,7 +1608,7 @@ html[lang=en] .cv p{font-size:46px}
 
   const at = (minutes) => new Date(Date.now() + minutes * 60000 + 30000).toISOString();
   const seedAccounts = () => NAMES.map((name, i) => ({
-    id: 'demo-' + (i + 1), email: name + '@gmail.com', bound: true,
+    id: 'demo-' + (i + 1), email: name + '@example.test', bound: true,
     quota: { five_pct: FIVE[i], week_pct: WEEK[i],
       five_reset_at: at(161 - i * 23), week_reset_at: at((129 - i * 17) * 60) },
   }));
