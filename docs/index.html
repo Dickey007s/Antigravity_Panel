@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="开源 Windows 托盘工具，支持 Antigravity 账号切换与额度查看。体验液态玻璃面板并下载官方安装包。">
+  <title>Antigravity_Panel · Windows 托盘面板</title>
+  <link rel="canonical" href="https://dickey007s.github.io/Antigravity_Panel/">
+  <link rel="alternate" hreflang="zh-CN" href="https://dickey007s.github.io/Antigravity_Panel/">
+  <link rel="alternate" hreflang="en" href="https://dickey007s.github.io/Antigravity_Panel/en/">
+  <link rel="icon" href="./playground/assets/panel.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./site.css">
+  <script src="./site.js" defer></script>
+</head>
+<body>
+  <header class="top wrap">
+    <a class="brand" href="./"><img src="./playground/assets/panel.svg" width="27" height="27" alt="">Antigravity_Panel</a>
+    <nav aria-label="主导航">
+      <a href="#demo">产品体验</a>
+      <a href="https://github.com/Dickey007s/Antigravity_Panel">源代码</a>
+      <a class="lang" href="./en/" lang="en" hreflang="en">English</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">OPEN SOURCE <span></span> WINDOWS TRAY</p>
+        <h1>从托盘，<br>切换 Antigravity 账号。</h1>
+        <p class="summary">无需反复退出、登录。保存常用账号、随时查看额度；关掉面板后，渲染也随之停止。</p>
+        <ul class="detail"><li>仅按需渲染</li><li>可自定义快捷键 · <kbd>Alt+A</kbd></li></ul>
+        <a class="star" href="https://github.com/Dickey007s/Antigravity_Panel"><span aria-hidden="true">☆</span> 在 GitHub 点 Star <span aria-hidden="true">↗</span></a>
+      </div>
+      <section class="platforms" id="downloads" aria-labelledby="download-heading">
+        <h2 id="download-heading">平台支持与下载</h2>
+        <div class="platform-grid">
+          <article class="platform">
+            <div class="platform-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z" fill="currentColor"/></svg><h3>Windows</h3></div>
+            <p>已支持 · Windows 10 / 11 · x64</p>
+            <a class="download" href="https://github.com/Dickey007s/Antigravity_Panel/releases/latest/download/Antigravity_Panel_Setup.exe">下载安装包 <span aria-hidden="true">↓</span></a>
+          </article>
+          <article class="platform unavailable">
+            <div class="platform-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6m-3-4v4"/></svg><h3>macOS</h3></div>
+            <p>尚无可下载版本</p>
+            <button class="download" type="button" disabled>即将上线</button>
+          </article>
+        </div>
+        <a class="release" href="https://github.com/Dickey007s/Antigravity_Panel/releases/latest">版本说明 ↗</a>
+      </section>
+    </section>
+    <section class="demo" id="demo" aria-labelledby="demo-heading">
+      <div class="demo-head">
+        <div><h2 id="demo-heading">产品体验</h2><p>演示仅使用虚构账号，不接触你的登录、额度或本机数据。</p></div>
+        <div class="mode" role="group" aria-label="演示模式">
+          <button type="button" aria-pressed="true" data-demo-mode="play">交互试用</button>
+          <button type="button" aria-pressed="false" data-demo-mode="film">分章节演示</button>
+        </div>
+      </div>
+      <iframe id="play-frame" class="demo-frame" src="./playground/?lang=zh-CN" title="交互试用"></iframe>
+      <iframe id="film-frame" class="demo-frame" data-src="./showcase/index.html" title="分章节演示" allowfullscreen hidden></iframe>
+      <a class="demo-link" href="./playground/?lang=zh-CN" data-play="./playground/?lang=zh-CN" data-film="./showcase/index.html" target="_blank" rel="noopener">独立打开体验 ↗</a>
+    </section>
+  </main>
+  <footer class="wrap"><span>非 Google 官方软件 · MIT 开源</span><a href="https://github.com/Dickey007s/Antigravity_Panel">GitHub ↗</a></footer>
+</body>
+</html>

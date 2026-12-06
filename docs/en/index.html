@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="An open-source Windows tray app for Antigravity accounts and quota. Try the liquid-glass panel and download the installer.">
+  <title>Antigravity_Panel · Windows tray companion</title>
+  <link rel="canonical" href="https://dickey007s.github.io/Antigravity_Panel/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://dickey007s.github.io/Antigravity_Panel/">
+  <link rel="alternate" hreflang="en" href="https://dickey007s.github.io/Antigravity_Panel/en/">
+  <link rel="icon" href="../playground/assets/panel.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../site.css">
+  <script src="../site.js" defer></script>
+</head>
+<body>
+  <header class="top wrap">
+    <a class="brand" href="../"><img src="../playground/assets/panel.svg" width="27" height="27" alt="">Antigravity_Panel</a>
+    <nav aria-label="Main navigation">
+      <a href="#demo">Live demo</a>
+      <a href="https://github.com/Dickey007s/Antigravity_Panel">Source code</a>
+      <a class="lang" href="../" lang="zh-CN" hreflang="zh-CN">简体中文</a>
+    </nav>
+  </header>
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">OPEN SOURCE <span></span> WINDOWS TRAY</p>
+        <h1>Switch Antigravity<br>accounts from the tray.</h1>
+        <p class="summary">Save the accounts you use, check quota, and switch without signing out every time. Close the panel and its renderer shuts down.</p>
+        <ul class="detail"><li>On-demand rendering</li><li>Customizable shortcut · <kbd>Alt+A</kbd></li></ul>
+        <a class="star" href="https://github.com/Dickey007s/Antigravity_Panel"><span aria-hidden="true">☆</span> Star on GitHub <span aria-hidden="true">↗</span></a>
+      </div>
+      <section class="platforms" id="downloads" aria-labelledby="download-heading">
+        <h2 id="download-heading">Platforms & downloads</h2>
+        <div class="platform-grid">
+          <article class="platform">
+            <div class="platform-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z" fill="currentColor"/></svg><h3>Windows</h3></div>
+            <p>Available · Windows 10 / 11 · x64</p>
+            <a class="download" href="https://github.com/Dickey007s/Antigravity_Panel/releases/latest/download/Antigravity_Panel_Setup.exe">Download installer <span aria-hidden="true">↓</span></a>
+          </article>
+          <article class="platform unavailable">
+            <div class="platform-title"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6m-3-4v4"/></svg><h3>macOS</h3></div>
+            <p>No downloadable build yet</p>
+            <button class="download" type="button" disabled>Coming soon</button>
+          </article>
+        </div>
+        <a class="release" href="https://github.com/Dickey007s/Antigravity_Panel/releases/latest">Release notes ↗</a>
+      </section>
+    </section>
+    <section class="demo" id="demo" aria-labelledby="demo-heading">
+      <div class="demo-head">
+        <div><h2 id="demo-heading">Live demo</h2><p>This demo uses fictional accounts. It never accesses your sign-in, quota, or local data.</p></div>
+        <div class="mode" role="group" aria-label="Demo mode">
+          <button type="button" aria-pressed="true" data-demo-mode="play">Try it</button>
+          <button type="button" aria-pressed="false" data-demo-mode="film">Watch the walkthrough</button>
+        </div>
+      </div>
+      <iframe id="play-frame" class="demo-frame" src="../playground/?lang=en" title="Try it"></iframe>
+      <iframe id="film-frame" class="demo-frame" data-src="../showcase/index-en.html" title="Watch the walkthrough" allowfullscreen hidden></iframe>
+      <a class="demo-link" href="../playground/?lang=en" data-play="../playground/?lang=en" data-film="../showcase/index-en.html" target="_blank" rel="noopener">Open the demo in a new tab ↗</a>
+    </section>
+  </main>
+  <footer class="wrap"><span>Unofficial companion · Open source under MIT</span><a href="https://github.com/Dickey007s/Antigravity_Panel">GitHub ↗</a></footer>
+</body>
+</html>
