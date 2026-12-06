@@ -1,3 +1,7 @@
+@font-face {
+  font-family: 'Noto Sans SC'; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url('./playground/assets/fonts/NotoSansSC-UI.woff2') format('woff2');
+}
 :root {
   color-scheme: dark;
   font: 16px/1.55 "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -7,6 +11,7 @@
   --muted: #afb3c1;
   --line: #ffffff21;
 }
+:root:lang(zh-CN) { font-family: "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif; }
 * { box-sizing: border-box; }
 body {
   margin: 0;

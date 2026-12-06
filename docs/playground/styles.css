@@ -30,6 +30,15 @@ input {
   font-family: inherit;
 }
 
+html:lang(zh-CN),
+html:lang(zh-CN) body {
+  font-family: 'Geist', 'Noto Sans SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+}
+
+html:lang(zh-CN) :is(.metrics, .set-input, .mi-val) {
+  font-family: 'Geist Mono', 'Noto Sans SC', 'Microsoft YaHei UI', monospace;
+}
+
 .stage {
   /* Keep in sync with TOAST_LANE_HEIGHT; the panel must not reflow on a notification. */
   --toast-lane-height: 58px;

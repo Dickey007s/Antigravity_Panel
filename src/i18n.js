@@ -5,13 +5,13 @@ const zh = {
   'Manage accounts': '管理账号', 'Manage accounts…': '管理账号…', 'Saved accounts': '已保存账号',
   '+ Capture current login': '+ 保存当前登录', 'Sign out & Re-login': '退出并重新登录',
   'Close Antigravity, clear active credential, and open fresh login': '关闭 Antigravity，清除当前登录并打开新的登录窗口',
-  Settings: '设置', 'Settings…': '设置…',
+  Settings: 'Settings', 'Settings…': 'Settings…',
   'Launch at Windows startup': '开机启动', 'Starts silently in tray': '启动后静默驻留托盘',
   'Pin panel': '固定面板', 'Stays open when unfocused · Higher graphics usage': '失焦时保持显示 · 增加图形渲染开销',
   'Auto-refresh after chat': '对话后自动刷新', 'Zero-polling watch; active account only': '无轮询，仅刷新当前账号',
   'Antigravity executable': 'Antigravity 程序路径', 'Auto-detected Antigravity.exe': '自动识别 Antigravity.exe',
   'Global panel shortcut': '全局面板快捷键', Apply: '应用', Save: '保存',
-  'Desktop shortcut': '桌面快捷方式', Quit: '退出', Language: '语言',
+  'Desktop shortcut': '桌面快捷方式', Quit: '退出', Language: 'Language',
   'Software update': '软件更新', 'Check for updates': '检查更新', Update: '更新',
   'Checking…': '正在检查…', 'Version {version}': '版本 {version}',
   'Version {version} is available': '发现新版 {version}', 'You are up to date': '已是最新版本',
@@ -41,11 +41,15 @@ const zh = {
   '{h}h {m}m': '{h}时 {m}分', '{d}d {h}h': '{d}天 {h}时',
 };
 
+// The two navigation labels deliberately use the other language so someone in
+// the wrong locale can still find the way back. Language choices name themselves.
+const enNavigation = { Settings: '设置', 'Settings…': '设置…', Language: '语言' };
 let locale = 'en';
 export const language = () => locale;
 
 export function tr(key, values = {}) {
-  const text = locale === 'zh-CN' && Object.hasOwn(zh, key) ? zh[key] : key;
+  const dictionary = locale === 'zh-CN' ? zh : enNavigation;
+  const text = Object.hasOwn(dictionary, key) ? dictionary[key] : key;
   return text.replace(/\{(\w+)\}/g, (match, name) => Object.hasOwn(values, name) ? values[name] : match);
 }
 

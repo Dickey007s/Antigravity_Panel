@@ -38,4 +38,4 @@ npm run build:installer
 
 ## License
 
-Project code: [MIT](LICENSE). Geist and Geist Mono: [SIL Open Font License 1.1](src/assets/fonts/OFL.txt). Antigravity is referenced only to identify the supported application.
+Project code: [MIT](LICENSE). Geist and Geist Mono: [SIL Open Font License 1.1](src/assets/fonts/OFL.txt). The locally bundled Chinese subset uses [Noto Sans SC under OFL 1.1](src/assets/fonts/OFL-NotoSansSC.txt); it makes no online font requests. The Antigravity icon identifies the supported application; this is not an official Google product.
