@@ -13,4 +13,6 @@
 3. 用干净 Windows 用户测试首次安装、语言切换、覆盖安装、卸载、关窗释放 WebView2，以及与准备支持的 Antigravity 版本交互。再填写 Release notes 和已实测的 Antigravity 版本，并发布为 Latest。
 4. 通过旧版 Settings 检查到新版本，核对官网直链和 SHA-256。不要删改已发布的版本；用新的修复版本处理问题。
 
+也可在 **Actions → Windows release → Run workflow** 选择 `main` 验证测试与安装包构建。手动运行不打标签，也不会创建 Release。
+
 本地可用 `npm run build:installer -- -Repository OWNER/REPO` 手动绑定未来的公开仓库。GitHub Releases 的稳定附件名始终是 `Antigravity_Panel_Setup.exe`；版本放在 Release 标签和安装包元数据里。当前是浏览器下载安装、人工确认安装，不是后台自动更新。Windows Authenticode 签名和签名自动更新属于后续独立工作；不要把签名私钥放进仓库。

@@ -1,6 +1,7 @@
 name: Windows release
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'v*'
@@ -24,7 +25,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Use a stable tag that matches the app version.' }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$')) {
+            throw 'Use a stable tag that matches the app version.'
+          }
           rustup target add x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --include=dev
@@ -33,6 +36,7 @@ jobs:
       - name: Build the bilingual installer
         run: npm run build:installer
       - name: Create draft for manual release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

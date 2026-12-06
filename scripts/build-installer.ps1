@@ -1,14 +1,27 @@
-param([string]$Repository = $env:ANTIGRAVITY_PANEL_REPOSITORY)
+param(
+    [string]$Repository = $env:ANTIGRAVITY_PANEL_REPOSITORY,
+    [switch]$ValidateOnly
+)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $config = Get-Content -LiteralPath (Join-Path $project 'src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json
-$cargoFile = Get-Content -LiteralPath (Join-Path $project 'src-tauri\Cargo.toml') -Raw
+$manifest = Join-Path $project 'src-tauri\Cargo.toml'
 $npm = Get-Content -LiteralPath (Join-Path $project 'package.json') -Raw | ConvertFrom-Json
-if ($config.version -ne $npm.version -or $cargoFile -notmatch ('(?m)^version = "' + [regex]::Escape($config.version) + '"$')) {
-    throw 'Keep the Tauri, Cargo, and npm versions in sync.'
+$metadata = cargo metadata --locked --offline --no-deps --format-version 1 --manifest-path $manifest
+if ($LASTEXITCODE -ne 0) { throw 'Cargo could not read the application manifest.' }
+$cargoPackage = @((($metadata -join "`n") | ConvertFrom-Json).packages |
+    Where-Object { [IO.Path]::GetFullPath($_.manifest_path) -eq $manifest })
+if ($cargoPackage.Count -ne 1) { throw 'Could not identify the application package in Cargo metadata.' }
+$cargoVersion = $cargoPackage[0].version
+if (!$config.version -or $config.version -cne $npm.version -or $config.version -cne $cargoVersion) {
+    throw "Version mismatch: Tauri=$($config.version), Cargo=$cargoVersion, npm=$($npm.version)."
 }
 if ($Repository -and $Repository -notmatch '^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$') {
     throw 'Repository must be in OWNER/REPOSITORY form.'
+}
+if ($ValidateOnly) {
+    Write-Output "Tauri, Cargo, and npm versions match: $cargoVersion"
+    return
 }
 $env:ANTIGRAVITY_PANEL_REPOSITORY = $Repository
 Push-Location -LiteralPath $project
