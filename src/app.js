@@ -143,7 +143,8 @@ import { bindStaticUi, language, tr } from './i18n.js';
   let activeGlowRow = null;
   let glowFrame = 0;
   const glass = createGlass(panelEl, toastEl);
-  const applyStaticLanguage = bindStaticUi(stageEl);
+  const applyStaticLanguage = bindStaticUi(manageSheet, settingsSheet, menuSettings);
+  let activeToast = null;
   let updateInfo = null;
   let checkingUpdate = false;
 
@@ -173,20 +174,34 @@ import { bindStaticUi, language, tr } from './i18n.js';
   function setLanguageUi(locale) {
     applyStaticLanguage(locale);
     setLanguage.value = language();
+    menuSettings.lang = language() === 'zh-CN' ? 'en' : 'zh-CN';
     renderUpdate();
+    renderToastCopy();
   }
 
   setLanguageUi(navigator.language?.startsWith('zh') ? 'zh-CN' : 'en');
 
-  function showToast(msg, duration = 2600) {
+  function renderToastCopy() {
+    if (!activeToast) return;
+    const { msg, values } = activeToast;
+    const copyLocale = manageSheet.hidden && settingsSheet.hidden ? 'en' : language();
+    const localized = Object.hasOwn(values, 'color')
+      ? { ...values, color: tr(values.color, {}, copyLocale) } : values;
+    toastEl.lang = copyLocale;
+    toastMessage.textContent = tr(msg, localized, copyLocale);
+  }
+
+  function showToast(msg, duration = 2600, values = {}) {
     if (!msg) return;
     const wasHidden = toastEl.hidden;
-    toastMessage.textContent = tr(msg);
+    activeToast = { msg, values };
+    renderToastCopy();
     toastEl.hidden = false;
     if (wasHidden && state.panelVisible) refreshVisibleBackdrop(visibilityRevision);
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(() => {
       toastEl.hidden = true;
+      activeToast = null;
     }, duration);
   }
 
@@ -215,7 +230,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
   }
 
   function formatFiveWindow(pct, resetAt, nowMs) {
-    if (pct === 100) return { pct: 100, text: '100%', reset: tr('{h}h', { h: 5 }), nextTickMs: null };
+    if (pct === 100) return { pct: 100, text: '100%', reset: '5h', nextTickMs: null };
     if (!resetAt) {
       return {
         pct,
@@ -235,12 +250,12 @@ import { bindStaticUi, language, tr } from './i18n.js';
     }
     const diffMs = target - nowMs;
     if (diffMs <= 0) {
-      return { pct: 100, text: '100%', reset: tr('{h}h', { h: 5 }), nextTickMs: null };
+      return { pct: 100, text: '100%', reset: '5h', nextTickMs: null };
     }
     const totalMin = Math.floor(diffMs / 60000);
     const hrs = Math.floor(totalMin / 60);
     const mins = totalMin % 60;
-    const resetStr = tr(totalMin <= 0 ? '<1m' : hrs > 0 ? '{h}h {m}m' : '{m}m', { h: hrs, m: mins });
+    const resetStr = totalMin <= 0 ? '<1m' : hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
     const nextTickMs = diffMs % 60000 + 25;
     return {
       pct,
@@ -251,7 +266,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
   }
 
   function formatWeekWindow(pct, resetAt, nowMs) {
-    if (pct === 100) return { pct: 100, text: '100%', reset: tr('{d}d', { d: 7 }), nextTickMs: null };
+    if (pct === 100) return { pct: 100, text: '100%', reset: '7d', nextTickMs: null };
     if (!resetAt) {
       return {
         pct,
@@ -275,24 +290,23 @@ import { bindStaticUi, language, tr } from './i18n.js';
     const hourMs = 60 * minuteMs;
     const dayMs = 24 * hourMs;
     const remainingMs = target - nowMs;
-    if (remainingMs <= 0) return { pct: 100, text: '100%', reset: tr('{d}d', { d: 7 }), nextTickMs: null };
+    if (remainingMs <= 0) return { pct: 100, text: '100%', reset: '7d', nextTickMs: null };
     const hours = Math.floor(remainingMs / hourMs);
     const minutes = Math.floor((remainingMs % hourMs) / minuteMs);
     const reset = remainingMs >= dayMs
-      ? tr('{d}d {h}h', { d: Math.floor(hours / 24), h: hours % 24 })
-      : tr(remainingMs >= minuteMs ? '{h}h {m}m' : '<1m', { h: hours, m: minutes });
+      ? `${Math.floor(hours / 24)}d ${hours % 24}h`
+      : remainingMs >= minuteMs ? `${hours}h ${minutes}m` : '<1m';
     // Update just after the next displayed unit drops, or at the actual reset.
     const step = remainingMs >= dayMs ? hourMs : minuteMs;
     const nextTickMs = (remainingMs % step) + 25;
     const dt = new Date(target);
-    const shortDate = language() === 'zh-CN'
-      ? `${dt.getMonth() + 1}月${dt.getDate()}日` : `${MONTHS[dt.getMonth()]} ${dt.getDate()}`;
+    const shortDate = `${MONTHS[dt.getMonth()]} ${dt.getDate()}`;
     const fullTime = `${shortDate}, ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
     return {
       pct,
       text: pct === null || pct === undefined ? '—' : `${pct}%`,
       reset,
-      title: tr('Weekly quota resets {time}', { time: fullTime }),
+      title: `Weekly quota resets ${fullTime}`,
       nextTickMs,
     };
   }
@@ -319,7 +333,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
 
   // Rebuilds card rows only when the account list membership/order actually changes
   function ensureCardsDom(accounts) {
-    const key = language() + ':' + accounts.map((a) => a.id).join('|');
+    const key = accounts.map((a) => a.id).join('|');
     if (key === state.renderedIdsKey && (accounts.length > 0 || accountsEl.children.length > 0)) {
       return;
     }
@@ -333,7 +347,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
       const emptyBtn = document.createElement('button');
       emptyBtn.type = 'button';
       emptyBtn.className = 'empty-card';
-      emptyBtn.textContent = tr('+ Add current Antigravity account');
+      emptyBtn.textContent = '+ Add current Antigravity account';
       emptyBtn.addEventListener('click', handleAddCurrentAccount);
       accountsEl.appendChild(emptyBtn);
       return;
@@ -354,11 +368,11 @@ import { bindStaticUi, language, tr } from './i18n.js';
         <span class="card-content">
           <span class="email"><span class="email-text"></span></span>
           <span class="metrics">
-            <span class="m-label">${tr('5H')}</span>
+            <span class="m-label">5H</span>
             <span class="m-track"><span class="m-fill five-fill"></span></span>
             <span class="m-val five-val">—</span>
             <span class="m-meta five-reset">—</span>
-            <span class="m-label">${tr('WEEK')}</span>
+            <span class="m-label">WEEK</span>
             <span class="m-track"><span class="m-fill week-fill"></span></span>
             <span class="m-val week-val">—</span>
             <span class="m-meta week-reset">—</span>
@@ -496,7 +510,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     if (menuRestart.getAttribute('aria-checked') !== String(restartOn)) {
       menuRestart.setAttribute('aria-checked', String(restartOn));
     }
-    const restartLabel = tr(restartOn ? 'ON' : 'OFF');
+    const restartLabel = restartOn ? 'ON' : 'OFF';
     if (menuRestartVal.textContent !== restartLabel) menuRestartVal.textContent = restartLabel;
 
     scheduleNextBoundaryTick(earliestNextTick);
@@ -615,7 +629,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
       const active = state.panelState.config.accounts.find(
         (a) => a.id === state.panelState.config.active_id
       );
-      showToast(tr('Synced {account}', { account: active?.email || tr('account') }));
+      showToast('Synced {account}', 2600, { account: active?.email || 'account' });
     } catch (err) {
       showToast(String(err), 4200);
     } finally {
@@ -636,15 +650,15 @@ import { bindStaticUi, language, tr } from './i18n.js';
     try {
       if (acc.id === config.active_id) {
         if (restartOn && await probeAntigravity()) return;
-        showToast(tr('Opening {email}…', acc), 4000);
+        showToast('Opening {email}…', 4000, acc);
         acceptPanelState(await invoke('launch_active_account'));
-        showToast(tr('Launched {email}', acc));
+        showToast('Launched {email}', 2600, acc);
       } else {
         state.pendingAccountId = acc.id;
         render();
-        showToast(tr(restartOn ? 'Switching to {email}…' : 'Selected {email}', acc), 4500);
+        showToast(restartOn ? 'Switching to {email}…' : 'Selected {email}', 4500, acc);
         acceptPanelState(await invoke('switch_account', { slotId: acc.id }));
-        showToast(tr(restartOn ? 'Switched to {email}' : 'Marked {email} as current', acc));
+        showToast(restartOn ? 'Switched to {email}' : 'Marked {email} as current', 2600, acc);
       }
       if (state.panelVisible) probeAntigravity().catch(() => {});
     } catch (err) {
@@ -670,6 +684,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     setMenuOpen(false);
     manageSheet.hidden = sheet !== manageSheet;
     settingsSheet.hidden = sheet !== settingsSheet;
+    renderToastCopy();
     panelEl.classList.toggle('sheet-open', Boolean(sheet));
     render();
     syncMinHeight();
@@ -726,7 +741,8 @@ import { bindStaticUi, language, tr } from './i18n.js';
           applyManageColor(account, index, entry, swatch);
           reflectChoice();
           render();
-          showToast(palette ? tr('Color set to {color}', { color: tr(palette.label) }) : 'Automatic color restored');
+          if (palette) showToast('Color set to {color}', 2600, { color: palette.label });
+          else showToast('Automatic color restored');
         } catch (err) {
           showToast(String(err), 4000);
         } finally {
@@ -932,7 +948,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
         state.panelState.config.settings.panel_hotkey = shortcut;
         panelStateRevision++;
       }
-      showToast(tr('Shortcut set to {shortcut}', { shortcut }));
+      showToast('Shortcut set to {shortcut}', 2600, { shortcut });
     } catch (err) {
       showToast(String(err), 4200);
     } finally {
