@@ -125,6 +125,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
   const settingsClose = document.getElementById('settingsClose');
   const setAutostart = document.getElementById('setAutostart');
   const setPanelPinned = document.getElementById('setPanelPinned');
+  const setAutoRefresh = document.getElementById('setAutoRefresh');
   const setHotkey = document.getElementById('setHotkey');
   const setHotkeyBtn = document.getElementById('setHotkeyBtn');
   const setExePath = document.getElementById('setExePath');
@@ -206,7 +207,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
 
   function syncMinHeight() {
     if (!settingsSheet.hidden) {
-      invoke('set_min_panel_height', { minHeight: 520 });
+      invoke('set_min_panel_height', { minHeight: 556 });
     } else if (!manageSheet.hidden) {
       invoke('set_min_panel_height', { minHeight: 358 });
     } else {
@@ -855,6 +856,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
       const s = state.panelState.config.settings;
       setAutostart.checked = Boolean(state.panelState.autostart_enabled);
       setPanelPinned.checked = Boolean(s.panel_pinned);
+      setAutoRefresh.checked = s.auto_refresh_on_chat !== false;
       setHotkey.value = s.panel_hotkey || 'Alt+A';
       setExePath.value = s.antigravity_exe || '';
       setExePath.placeholder = state.panelState.default_exe || tr('Auto-detected Antigravity.exe');
@@ -958,6 +960,21 @@ import { bindStaticUi, language, tr } from './i18n.js';
       showToast(String(err), 4000);
     } finally {
       setPanelPinned.disabled = false;
+    }
+  });
+
+  setAutoRefresh.addEventListener('change', async () => {
+    const enabled = setAutoRefresh.checked;
+    setAutoRefresh.disabled = true;
+    try {
+      acceptPanelState(await invoke('set_auto_refresh_on_chat', { enabled }));
+      setAutoRefresh.checked = Boolean(state.panelState?.config.settings.auto_refresh_on_chat);
+      showToast(enabled ? 'Auto quota sync enabled' : 'Auto quota sync paused');
+    } catch (err) {
+      setAutoRefresh.checked = !enabled;
+      showToast(String(err), 4000);
+    } finally {
+      setAutoRefresh.disabled = false;
     }
   });
 

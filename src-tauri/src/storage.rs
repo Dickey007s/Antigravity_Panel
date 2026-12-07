@@ -47,6 +47,8 @@ pub struct AppSettings {
     pub panel_pinned: bool,
     #[serde(default = "default_true")]
     pub restart_on_switch: bool,
+    #[serde(default = "default_true")]
+    pub auto_refresh_on_chat: bool,
     #[serde(default)]
     pub antigravity_exe: Option<String>,
 }
@@ -76,6 +78,7 @@ impl Default for AppSettings {
             panel_hotkey: crate::panel_hotkey::default_shortcut(),
             panel_pinned: false,
             restart_on_switch: true,
+            auto_refresh_on_chat: true,
             antigravity_exe: None,
         }
     }

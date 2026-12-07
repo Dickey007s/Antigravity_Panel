@@ -57,7 +57,7 @@ The main panel stays in English in both modes. Settings and account management f
 - **Pin the panel:** turn on **Pin panel** in settings to keep it open when it loses focus. A pinned panel keeps rendering while it is visible.
 - **More:** the `···` menu at the top right has **Refresh quotas**, **Manage accounts…**, and **设置…** (Settings in English mode).
 
-**Quota sync** requires the [Antigravity CLI](https://antigravity.google/docs/cli/getting-started/) `1.5.24` or later on Windows. Clicking **Refresh quotas** runs a single headless `agy --log-file <temp> usage --json` command, captures both the Gemini 5-hour/weekly quotas and the exact authenticated email from that same CLI run, and immediately updates and persists only the matching saved account row. Desktop account switching is unchanged, and there is no background polling.
+**Quota sync** requires the [Antigravity CLI](https://antigravity.google/docs/cli/getting-started/) `1.5.24` or later on Windows. Either on clicking **Refresh quotas** or automatically after chat activity (enabled by default via zero-polling Windows directory notifications with a 25-second debounce and 3-minute cooldown), the panel runs a single headless `agy --log-file <temp> usage --json` command, captures both the Gemini 5-hour/weekly quotas and the exact authenticated email from that same CLI run, and updates only the matching saved account row. Desktop account switching is unchanged.
 
 ## Updates
 

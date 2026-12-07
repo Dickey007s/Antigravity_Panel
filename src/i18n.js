@@ -6,6 +6,7 @@ const zh = {
   Settings: 'Settings', 'Settings…': 'Settings…',
   'Launch at Windows startup': '开机启动', 'Starts silently in tray': '启动后静默驻留托盘',
   'Pin panel': '固定面板', 'Stays open when unfocused · Higher graphics usage': '失焦时保持显示 · 增加图形渲染开销',
+  'Auto-sync quotas after chat': '对话后自动同步额度', 'Quietly syncs via CLI after chats · 3 min cooldown': '聊完静默通过 CLI 同步 · 3 分钟冷却',
   'Antigravity executable': 'Antigravity 程序路径', 'Auto-detected Antigravity.exe': '自动识别 Antigravity.exe',
   'Global panel shortcut': '全局面板快捷键', Apply: '应用', Save: '保存',
   'Desktop shortcut': '桌面快捷方式', Quit: '退出', Language: 'Language',
@@ -36,6 +37,7 @@ const zh = {
   'A CLI quota query is already running.': '正在查询额度，无需重复点击。',
   'Enabled startup launch': '已开启开机启动', 'Disabled startup launch': '已关闭开机启动',
   'Panel pinned': '面板已固定', 'Panel unpinned': '已取消固定', 'Shortcut set to {shortcut}': '快捷键已设为 {shortcut}',
+  'Auto quota sync enabled': '已开启对话后自动同步额度', 'Auto quota sync paused': '已关闭自动同步额度',
   'Settings saved': '设置已保存', 'Desktop shortcut created': '已创建桌面快捷方式',
   'Remove {email} from the panel?': '从面板中移除 {email}？',
 };

@@ -18,7 +18,7 @@
     const names = ['studio', 'workbench', 'research', 'drafts', 'archive', 'editor'];
     config = {
       active_id: 'demo-1',
-      settings: { restart_on_switch: true, antigravity_exe: null, panel_hotkey: 'Alt+A', panel_pinned: false },
+      settings: { restart_on_switch: true, auto_refresh_on_chat: true, antigravity_exe: null, panel_hotkey: 'Alt+A', panel_pinned: false },
       accounts: names.map((name, index) => ({
         id: 'demo-' + (index + 1), email: name + '@example.test', bound: true,
         quota: {
@@ -159,6 +159,7 @@
         };
       }
       case 'set_restart_on_switch': config.settings.restart_on_switch = args.enabled; return snapshot();
+      case 'set_auto_refresh_on_chat': config.settings.auto_refresh_on_chat = args.enabled; return snapshot();
       case 'set_autostart': autostart = args.enabled; return snapshot();
       case 'set_app_language':
         locale = args.language === 'en' ? 'en' : 'zh-CN';
@@ -167,7 +168,7 @@
       case 'set_panel_pinned': config.settings.panel_pinned = args.enabled; break;
       case 'set_panel_hotkey': config.settings.panel_hotkey = args.shortcut; return args.shortcut;
       case 'get_update_info':
-      case 'check_update': return { current: '0.1.3', status: 'current' };
+      case 'check_update': return { current: '0.1.4', status: 'current' };
       case 'update_settings':
         config.settings.antigravity_exe = args.antigravityExe;
         return snapshot();

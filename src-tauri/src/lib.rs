@@ -8,6 +8,7 @@ mod quota;
 mod storage;
 mod system_win;
 mod updates;
+mod watcher;
 
 use serde::Serialize;
 use std::path::Path;
@@ -357,6 +358,15 @@ fn set_restart_on_switch(enabled: bool) -> Result<PanelState, String> {
 }
 
 #[tauri::command]
+fn set_auto_refresh_on_chat(enabled: bool) -> Result<PanelState, String> {
+    edit_config(|cfg| {
+        cfg.settings.auto_refresh_on_chat = enabled;
+        Ok(())
+    })?;
+    build_panel_state()
+}
+
+#[tauri::command]
 async fn set_panel_hotkey(shortcut: String) -> Result<String, String> {
     panel_hotkey::set(shortcut).await
 }
@@ -493,6 +503,7 @@ fn request_panel(app: &AppHandle, anchor: Option<Position>, toggle: bool) {
             let _ = shown.send(());
         }).is_ok() {
             let _ = finished.recv();
+            watcher::maybe_sync_on_open(app.clone());
         }
     });
 }
@@ -568,6 +579,8 @@ pub fn run() {
             let hk_handle = app.handle().clone();
             panel_hotkey::spawn(settings.panel_hotkey, move || request_panel(&hk_handle, None, true));
 
+            watcher::spawn_chat_watcher(app.handle().clone());
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -612,6 +625,7 @@ pub fn run() {
             refresh_cli_quota,
             set_account_color,
             set_restart_on_switch,
+            set_auto_refresh_on_chat,
             update_settings,
             set_panel_hotkey,
             set_app_language,

@@ -57,7 +57,7 @@
 - **固定面板：** 不想失焦就收起时，在 **Settings…** 里开启「固定面板」。面板持续显示时也会持续渲染。
 - **更多选项：** 面板右上角 `···` 菜单里有 **Refresh quotas**（刷新额度）、**Manage accounts…**（管理账号）和 **Settings…**（设置）。
 
-**额度同步**需要 Windows 上的 [Antigravity CLI](https://antigravity.google/docs/cli/getting-started/) `1.5.24` 或更新版本。点击 **Refresh quotas** 时，面板在后台静默运行一次 `agy --log-file <temp> usage --json`，从同一次 CLI 执行中同时取得 Gemini 5 小时/周额度与实际认证账号邮箱，仅按邮箱匹配更新并保存对应账号行，立即生效且不修改其他账号。切号逻辑不变，也不会在后台轮询。
+**额度同步**需要 Windows 上的 [Antigravity CLI](https://antigravity.google/docs/cli/getting-started/) `1.5.24` 或更新版本。点击 **Refresh quotas** 或开启「对话后自动同步额度」（默认开启，基于 Windows 内核目录事件 + 25 秒防抖与 3 分钟冷却，空闲零轮询）时，面板会在后台静默运行一次 `agy --log-file <temp> usage --json`，从同一次 CLI 执行中同时取得 Gemini 5 小时/周额度与实际认证账号邮箱，仅按邮箱匹配更新并保存对应账号行，立即生效且不修改其他账号。切号逻辑不变。
 
 ## 更新
 

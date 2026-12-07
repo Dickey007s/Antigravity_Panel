@@ -278,6 +278,7 @@ pub async fn sync_cli_quota() -> Result<SyncedQuota, String> {
         // Clear any legacy statusLine sidecar so accounts.json is the sole up-to-date record.
         forget_saved_quota(id);
     }
+    crate::watcher::mark_synced_now();
 
     Ok(SyncedQuota {
         email,
