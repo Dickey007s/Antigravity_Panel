@@ -8,7 +8,6 @@ mod quota;
 mod storage;
 mod system_win;
 mod updates;
-mod watcher;
 
 use serde::Serialize;
 use std::path::Path;
@@ -22,18 +21,19 @@ use tauri::{
     AppHandle, Emitter, Manager, Position, RunEvent, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
-use crate::backdrop_win::{capture_panel_backdrop, BackdropCapture, BackdropPixels};
+use crate::backdrop_win::{
+    prepare_panel_exclusion, sample_backdrop, BackdropCapture, BackdropSession,
+};
 
 use crate::cred_win::{
     capture_live_credential, clear_live_credential, delete_encrypted_slot,
-    extract_oauth_tokens, load_encrypted_slot, restore_live_credential, save_encrypted_slot,
-    save_oauth_secret,
+    extract_oauth_access_token, load_encrypted_slot, restore_live_credential, save_encrypted_slot,
 };
 use crate::process_win::{close_antigravity_gracefully, is_antigravity_running, launch_antigravity};
-use crate::quota::{fetch_google_userinfo_email, fetch_quota_for_slot};
+use crate::quota::fetch_google_userinfo_email;
 use crate::storage::{
     default_antigravity_exe, edit_config, load_config, next_account_id, resolve_antigravity_exe,
-    save_quota_updates, AccountColor, AccountEntry, AppConfig, AppLanguage, QuotaData,
+    AccountColor, AccountEntry, AppConfig, AppLanguage, QuotaData,
 };
 use crate::system_win::{
     create_desktop_shortcut, is_autostart_enabled, keep_panel_focus_on_launch,
@@ -45,33 +45,10 @@ static LAST_SHOW_MS: AtomicI64 = AtomicI64::new(0);
 // Matches --toast-lane-height in styles.css; no resize is needed when a toast appears.
 const TOAST_LANE_HEIGHT: f64 = 58.0;
 
-type BackdropCache = Mutex<Option<(BackdropPixels, BackdropCapture)>>;
-static BACKDROP_CACHE: Mutex<Option<Arc<BackdropCache>>> = Mutex::new(None);
+static BACKDROP_SESSION: Mutex<Option<Arc<BackdropSession>>> = Mutex::new(None);
 
-fn backdrop_cache() -> Option<Arc<BackdropCache>> {
-    BACKDROP_CACHE.lock().ok()?.clone()
-}
-
-fn read_panel_backdrop(
-    cache: &BackdropCache,
-    window: &WebviewWindow,
-    visible: bool,
-    applied_revision: Option<u32>,
-    include_toast: bool,
-) -> Option<BackdropCapture> {
-    let top_inset = if include_toast { 0.0 } else { TOAST_LANE_HEIGHT };
-    let pixels = capture_panel_backdrop(window, visible, top_inset)?;
-    let mut cache = cache.lock().ok()?;
-    // Skip PNG encoding and IPC when the underlying pixels and geometry are unchanged.
-    if let Some((previous, image)) = cache.as_ref() {
-        if image.includes_toast == include_toast && *previous == pixels {
-            return (applied_revision != Some(image.revision)).then(|| image.clone());
-        }
-    }
-    let revision = cache.as_ref().map_or(1, |(_, image)| image.revision + 1);
-    let image = pixels.encode(revision, include_toast)?;
-    *cache = Some((pixels, image.clone()));
-    Some(image)
+fn backdrop_session() -> Option<Arc<BackdropSession>> {
+    BACKDROP_SESSION.lock().ok()?.clone()
 }
 
 fn now_ms() -> i64 {
@@ -97,7 +74,8 @@ pub struct PanelState {
 }
 
 fn build_panel_state() -> Result<PanelState, String> {
-    let config = load_config()?;
+    let mut config = load_config()?;
+    quota::overlay_saved_quotas(&mut config);
     Ok(PanelState {
         language: config.settings.language.unwrap_or_else(system_win::default_language),
         config,
@@ -149,10 +127,7 @@ fn get_antigravity_running() -> bool {
 
 #[tauri::command]
 fn get_backdrop() -> Option<BackdropCapture> {
-    // Normally delivered by backdrop-updated; recover if the WebView loaded after that event.
-    let session = backdrop_cache()?;
-    let cache = session.lock().ok()?;
-    cache.as_ref().map(|(_, image)| image.clone())
+    backdrop_session()?.latest()
 }
 
 #[tauri::command]
@@ -161,12 +136,18 @@ async fn refresh_backdrop(
     applied_revision: Option<u32>,
     include_toast: Option<bool>,
 ) -> Option<BackdropCapture> {
-    let cache = backdrop_cache()?;
+    let session = backdrop_session()?;
     tauri::async_runtime::spawn_blocking(move || {
-        if dock::dragging() || !window.is_visible().ok()? {
+        if !window.is_visible().ok()? {
             return None;
         }
-        read_panel_backdrop(&cache, &window, true, applied_revision, include_toast.unwrap_or(false))
+        sample_backdrop(
+            &session,
+            &window,
+            true,
+            applied_revision,
+            include_toast.unwrap_or(false),
+        )
     })
     .await
     .ok()
@@ -183,7 +164,7 @@ fn set_min_panel_height(app: AppHandle, min_height: Option<f64>) {
 async fn capture_account() -> Result<PanelState, String> {
     let mut snap = capture_live_credential()?;
 
-    let oauth_email = match extract_oauth_tokens(&snap).and_then(|t| t.access_token) {
+    let oauth_email = match extract_oauth_access_token(&snap) {
         Some(tok) => fetch_google_userinfo_email(&tok).await,
         None => None,
     };
@@ -194,7 +175,7 @@ async fn capture_account() -> Result<PanelState, String> {
         .ok_or_else(|| "Could not read the signed-in account. Sign in inside Antigravity first.".to_string())?;
     snap.last_login_username = Some(resolved_email.clone());
 
-    let (target_id, cfg) = edit_config(|cfg| {
+    edit_config(|cfg| {
         let existing = cfg.accounts.iter().position(|a| a.email.eq_ignore_ascii_case(&resolved_email));
         let target_id = existing.map_or_else(
             || next_account_id(&cfg.accounts),
@@ -213,22 +194,9 @@ async fn capture_account() -> Result<PanelState, String> {
                 quota: QuotaData::default(),
             });
         }
-        cfg.active_id = target_id.clone();
-        Ok(target_id)
+        cfg.active_id = target_id;
+        Ok(())
     })?;
-
-    // Best-effort initial quota fetch for the captured account
-    if let Some(existing_q) = cfg
-        .accounts
-        .iter()
-        .find(|a| a.id == target_id)
-        .map(|a| a.quota.clone())
-    {
-        if let Ok(outcome) = fetch_quota_for_slot(&cfg, &target_id, &existing_q).await {
-            let _ = save_quota_updates([(target_id, resolved_email, outcome.quota)]);
-        }
-    }
-
     build_panel_state()
 }
 
@@ -244,6 +212,7 @@ fn remove_account(slot_id: String) -> Result<PanelState, String> {
         }
         Ok(())
     })?;
+    quota::forget_saved_quota(&slot_id);
     build_panel_state()
 }
 
@@ -280,7 +249,7 @@ async fn switch_account(window: WebviewWindow, slot_id: String) -> Result<PanelS
     let exe = resolve_antigravity_exe(&cfg)?;
     let target_snap = load_encrypted_slot(&slot_id)?;
 
-    let (_, cfg) = edit_config(|cfg| {
+    edit_config(|cfg| {
         if !cfg.accounts.iter().any(|account| account.id == slot_id && account.email == target_acc.email) {
             return Err("The account changed during the switch.".to_string());
         }
@@ -297,11 +266,6 @@ async fn switch_account(window: WebviewWindow, slot_id: String) -> Result<PanelS
         })
         .await
         .map_err(|e| format!("Switch task error: {e}"))??;
-    }
-
-    // Best-effort refresh if target account has a fresh token
-    if let Ok(outcome) = fetch_quota_for_slot(&cfg, &slot_id, &target_acc.quota).await {
-        let _ = save_quota_updates([(slot_id, target_acc.email, outcome.quota)]);
     }
 
     build_panel_state()
@@ -350,45 +314,26 @@ async fn launch_active_account_impl(window: Option<WebviewWindow>) -> Result<Pan
     build_panel_state()
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct QuotaSyncResponse {
+    pub state: PanelState,
+    pub email: String,
+    pub matched_account: bool,
+    pub five_pct: Option<u8>,
+    pub week_pct: Option<u8>,
+}
+
 #[tauri::command]
-async fn refresh_active_quota() -> Result<PanelState, String> {
-    let cfg = load_config()?;
-    let active_id = cfg.active_id.clone();
-
-    // Refresh active account + any bound account that has never been populated yet
-    let targets: Vec<_> = cfg
-        .accounts
-        .iter()
-        .filter(|a| {
-            a.bound && (a.id == active_id || (a.quota.five_pct.is_none() && a.quota.week_pct.is_none()))
-        })
-        .map(|a| (a.id.clone(), a.email.clone(), a.quota.clone()))
-        .collect();
-
-    if targets.is_empty() {
-        return Err("No active bound account selected".to_string());
-    }
-
-    let mut updates = Vec::new();
-    let mut last_err: Option<String> = None;
-
-    for (tid, email, existing) in targets {
-        match fetch_quota_for_slot(&cfg, &tid, &existing).await {
-            Ok(outcome) => {
-                updates.push((tid, email, outcome.quota));
-            }
-            Err(e) => {
-                last_err = Some(e);
-            }
-        }
-    }
-
-    if updates.is_empty() {
-        return Err(last_err.unwrap_or_else(|| "Quota refresh failed".to_string()));
-    }
-
-    save_quota_updates(updates)?;
-    build_panel_state()
+async fn refresh_cli_quota() -> Result<QuotaSyncResponse, String> {
+    let synced = quota::sync_cli_quota().await?;
+    let state = build_panel_state()?;
+    Ok(QuotaSyncResponse {
+        state,
+        email: synced.email,
+        matched_account: synced.matched_account,
+        five_pct: synced.quota.five_pct,
+        week_pct: synced.quota.week_pct,
+    })
 }
 
 #[tauri::command]
@@ -429,27 +374,11 @@ fn set_panel_pinned(enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn update_settings(
-    auto_refresh_on_chat: bool,
-    antigravity_exe: Option<String>,
-    oauth_client_id: Option<String>,
-    oauth_client_secret: Option<String>,
-) -> Result<PanelState, String> {
+fn update_settings(antigravity_exe: Option<String>) -> Result<PanelState, String> {
     edit_config(|cfg| {
-        cfg.settings.auto_refresh_on_chat = auto_refresh_on_chat;
         cfg.settings.antigravity_exe = antigravity_exe
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
-        if let Some(client_id) = oauth_client_id {
-            cfg.settings.oauth_client_id = Some(client_id.trim().to_string()).filter(|s| !s.is_empty());
-        }
-        if let Some(secret) = oauth_client_secret {
-            if secret == "__CLEAR__" {
-                save_oauth_secret("")?;
-            } else if !secret.trim().is_empty() {
-                save_oauth_secret(&secret)?;
-            }
-        }
         Ok(())
     })?;
     build_panel_state()
@@ -544,11 +473,12 @@ fn request_panel(app: &AppHandle, anchor: Option<Position>, toggle: bool) {
             return;
         }
 
-        let cache = Arc::new(Mutex::new(None));
-        if let Ok(mut active) = BACKDROP_CACHE.lock() {
-            *active = Some(cache.clone());
+        let _ = prepare_panel_exclusion(&window);
+        let session = Arc::new(BackdropSession::new());
+        if let Ok(mut active) = BACKDROP_SESSION.lock() {
+            *active = Some(session.clone());
         }
-        if let Some(cap) = read_panel_backdrop(&cache, &window, false, None, false) {
+        if let Some(cap) = sample_backdrop(&session, &window, false, None, false) {
             let _ = window.emit("backdrop-updated", &cap);
         }
         let draw_window = window.clone();
@@ -557,6 +487,7 @@ fn request_panel(app: &AppHandle, anchor: Option<Position>, toggle: bool) {
             LAST_SHOW_MS.store(now_ms(), Ordering::Relaxed);
             PANEL_SHOWN.store(true, Ordering::Relaxed);
             let _ = draw_window.show();
+            let _ = prepare_panel_exclusion(&draw_window);
             let _ = draw_window.set_focus();
             let _ = draw_window.emit("panel-visibility", true);
             let _ = shown.send(());
@@ -637,8 +568,6 @@ pub fn run() {
             let hk_handle = app.handle().clone();
             panel_hotkey::spawn(settings.panel_hotkey, move || request_panel(&hk_handle, None, true));
 
-            watcher::spawn_chat_activity_watcher(app.handle().clone());
-
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -663,8 +592,7 @@ pub fn run() {
                 WindowEvent::Destroyed => {
                     PANEL_SHOWN.store(false, Ordering::Relaxed);
                     release_panel_launch_focus();
-                    // A capture started just before close can finish in its old cache only.
-                    if let Ok(mut active) = BACKDROP_CACHE.lock() {
+                    if let Ok(mut active) = BACKDROP_SESSION.lock() {
                         *active = None;
                     }
                 }
@@ -681,7 +609,7 @@ pub fn run() {
             remove_account,
             switch_account,
             launch_active_account,
-            refresh_active_quota,
+            refresh_cli_quota,
             set_account_color,
             set_restart_on_switch,
             update_settings,
@@ -704,15 +632,9 @@ pub fn run() {
             if open_on_launch {
                 request_panel(app, None, false);
             }
-            let handle = app.clone();
             let update_handle = app.clone();
             tauri::async_runtime::spawn(async move {
                 updates::check_update(update_handle).await;
-            });
-            tauri::async_runtime::spawn(async move {
-                if refresh_active_quota().await.is_ok() {
-                    let _ = handle.emit("state-changed", ());
-                }
             });
         }
         // Closing the last panel window leaves only the tray service.

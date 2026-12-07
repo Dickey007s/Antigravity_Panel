@@ -124,7 +124,6 @@ import { bindStaticUi, language, tr } from './i18n.js';
   const settingsSheet = document.getElementById('settingsSheet');
   const settingsClose = document.getElementById('settingsClose');
   const setAutostart = document.getElementById('setAutostart');
-  const setAutoRefresh = document.getElementById('setAutoRefresh');
   const setPanelPinned = document.getElementById('setPanelPinned');
   const setHotkey = document.getElementById('setHotkey');
   const setHotkeyBtn = document.getElementById('setHotkeyBtn');
@@ -174,7 +173,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
   function setLanguageUi(locale) {
     applyStaticLanguage(locale);
     setLanguage.value = language();
-    menuSettings.lang = language() === 'zh-CN' ? 'en' : 'zh-CN';
+    menuSettings.lang = language();
     renderUpdate();
     renderToastCopy();
   }
@@ -230,7 +229,6 @@ import { bindStaticUi, language, tr } from './i18n.js';
   }
 
   function formatFiveWindow(pct, resetAt, nowMs) {
-    if (pct === 100) return { pct: 100, text: '100%', reset: '5h', nextTickMs: null };
     if (!resetAt) {
       return {
         pct,
@@ -250,7 +248,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     }
     const diffMs = target - nowMs;
     if (diffMs <= 0) {
-      return { pct: 100, text: '100%', reset: '5h', nextTickMs: null };
+      return { pct, text: pct == null ? '—' : `${pct}%`, reset: '—', nextTickMs: null };
     }
     const totalMin = Math.floor(diffMs / 60000);
     const hrs = Math.floor(totalMin / 60);
@@ -266,7 +264,6 @@ import { bindStaticUi, language, tr } from './i18n.js';
   }
 
   function formatWeekWindow(pct, resetAt, nowMs) {
-    if (pct === 100) return { pct: 100, text: '100%', reset: '7d', nextTickMs: null };
     if (!resetAt) {
       return {
         pct,
@@ -290,7 +287,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     const hourMs = 60 * minuteMs;
     const dayMs = 24 * hourMs;
     const remainingMs = target - nowMs;
-    if (remainingMs <= 0) return { pct: 100, text: '100%', reset: '7d', nextTickMs: null };
+    if (remainingMs <= 0) return { pct, text: pct == null ? '—' : `${pct}%`, reset: '—', title: '', nextTickMs: null };
     const hours = Math.floor(remainingMs / hourMs);
     const minutes = Math.floor((remainingMs % hourMs) / minuteMs);
     const reset = remainingMs >= dayMs
@@ -497,6 +494,10 @@ import { bindStaticUi, language, tr } from './i18n.js';
       }
 
       const q = acc.quota || {};
+      const quotaDate = Date.parse(q.updated_at);
+      const quotaTitle = Number.isFinite(quotaDate)
+        ? `Last reported quota: ${new Date(quotaDate).toLocaleString()}` : 'No confirmed quota saved';
+      if (ref.btn.title !== quotaTitle) ref.btn.title = quotaTitle;
       earliestNextTick = Math.min(
         earliestNextTick,
         updateMetric(ref.five, q.five_pct, q.five_reset_at, nowMs, isActive, running),
@@ -551,7 +552,9 @@ import { bindStaticUi, language, tr } from './i18n.js';
     }
   }
 
+  const BACKDROP_CHECK_MS = 450;
   let processTimer = null;
+  let backdropTimer = null;
   let visibilityRevision = 0;
   let processProbeRevision = 0;
   let backdropRequest = null;
@@ -572,29 +575,41 @@ import { bindStaticUi, language, tr } from './i18n.js';
     if (!state.panelVisible || visibility !== visibilityRevision) return;
     const includeToast = !toastEl.hidden;
     if (backdropRequest) {
+      backdropRequest.queued = true;
       if (includeToast && !backdropRequest.includeToast) backdropRequest.needsToast = true;
       return;
     }
-    const request = { includeToast, needsToast: false };
+    const request = { includeToast, needsToast: false, queued: false };
     backdropRequest = request;
     try {
       const cap = await invoke('refresh_backdrop', { appliedRevision: glass.revision, includeToast });
-      if (state.panelVisible && visibility === visibilityRevision) glass.apply(cap);
+      if (state.panelVisible && visibility === visibilityRevision && cap) glass.apply(cap);
     } catch {
       // Keep the last good backdrop if Windows can't sample behind the panel.
     } finally {
       backdropRequest = null;
-      if (request.needsToast && !toastEl.hidden) refreshVisibleBackdrop(visibilityRevision);
+      if (state.panelVisible && visibility === visibilityRevision &&
+          (request.queued || (request.needsToast && !toastEl.hidden))) {
+        refreshVisibleBackdrop(visibility);
+      }
     }
   }
 
-  async function watchAntigravity(visibility, refreshBackdrop = false) {
+  function scheduleBackdropTick(visibility) {
+    clearTimeout(backdropTimer);
     if (!state.panelVisible || visibility !== visibilityRevision) return;
-    if (refreshBackdrop) refreshVisibleBackdrop(visibility);
+    backdropTimer = setTimeout(async () => {
+      await refreshVisibleBackdrop(visibility);
+      scheduleBackdropTick(visibility);
+    }, BACKDROP_CHECK_MS);
+  }
+
+  async function watchAntigravity(visibility) {
+    if (!state.panelVisible || visibility !== visibilityRevision) return;
     // A transient IPC failure is retried on the next tick without a toast every second.
     await probeAntigravity().catch(() => {});
     if (state.panelVisible && visibility === visibilityRevision) {
-      processTimer = setTimeout(() => watchAntigravity(visibility, true), PROCESS_CHECK_MS);
+      processTimer = setTimeout(() => watchAntigravity(visibility), PROCESS_CHECK_MS);
     }
   }
 
@@ -605,9 +620,12 @@ import { bindStaticUi, language, tr } from './i18n.js';
     if (visible) {
       render();
       refreshState();
-      watchAntigravity(visibility, !toastEl.hidden);
+      if (!toastEl.hidden) refreshVisibleBackdrop(visibility);
+      scheduleBackdropTick(visibility);
+      watchAntigravity(visibility);
     } else {
       clearTimeout(processTimer);
+      clearTimeout(backdropTimer);
       state.antigravityRunning = false;
       setMenuOpen(false);
       clearBoundaryTimer();
@@ -626,10 +644,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
         renderManageSheet();
       }
       syncMinHeight();
-      const active = state.panelState.config.accounts.find(
-        (a) => a.id === state.panelState.config.active_id
-      );
-      showToast('Synced {account}', 2600, { account: active?.email || 'account' });
+      showToast('Desktop login saved.');
     } catch (err) {
       showToast(String(err), 4200);
     } finally {
@@ -840,7 +855,6 @@ import { bindStaticUi, language, tr } from './i18n.js';
       const s = state.panelState.config.settings;
       setAutostart.checked = Boolean(state.panelState.autostart_enabled);
       setPanelPinned.checked = Boolean(s.panel_pinned);
-      setAutoRefresh.checked = Boolean(s.auto_refresh_on_chat);
       setHotkey.value = s.panel_hotkey || 'Alt+A';
       setExePath.value = s.antigravity_exe || '';
       setExePath.placeholder = state.panelState.default_exe || tr('Auto-detected Antigravity.exe');
@@ -871,15 +885,29 @@ import { bindStaticUi, language, tr } from './i18n.js';
     }
   });
 
+  let refreshingQuota = false;
   menuRefresh.addEventListener('click', async () => {
     setMenuOpen(false);
-    showToast('Refreshing active quota…', 4000);
+    if (refreshingQuota) return;
+    refreshingQuota = true;
+    showToast('Checking Gemini quotas with the CLI…', 30000);
     try {
-      acceptPanelState(await invoke('refresh_active_quota'));
-      render();
-      showToast('Active quota synced');
+      const res = await invoke('refresh_cli_quota');
+      if (res?.state) {
+        acceptPanelState(res.state);
+        render();
+      } else {
+        await refreshState();
+      }
+      if (res?.matched_account) {
+        showToast('Updated quotas for {email}', 3200, { email: res.email });
+      } else if (res?.email) {
+        showToast('Signed in as {email} (not in panel)', 5200, { email: res.email });
+      }
     } catch (err) {
       showToast(String(err), 4500);
+    } finally {
+      refreshingQuota = false;
     }
   });
 
@@ -992,7 +1020,6 @@ import { bindStaticUi, language, tr } from './i18n.js';
   setSaveBtn.addEventListener('click', async () => {
     try {
       acceptPanelState(await invoke('update_settings', {
-        autoRefreshOnChat: setAutoRefresh.checked,
         antigravityExe: setExePath.value.trim() || null,
       }));
       render();
@@ -1083,6 +1110,9 @@ import { bindStaticUi, language, tr } from './i18n.js';
     listen('state-changed', () => {
       if (state.panelVisible) refreshState();
     }),
+    listen('backdrop-dirty', () => {
+      if (state.panelVisible) refreshVisibleBackdrop(visibilityRevision);
+    }),
     listen('backdrop-updated', (ev) => {
       backdropEventReceived = true;
       glass.apply(ev.payload);
@@ -1093,7 +1123,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     if (!visibilityEventReceived) setPanelVisible(Boolean(visible));
     if (!backdropEventReceived && visible) {
       const cap = await invoke('get_backdrop');
-      if (!backdropEventReceived) glass.apply(cap);
+      if (!backdropEventReceived && cap) glass.apply(cap);
     }
   }).catch((err) => showToast(String(err)));
 })();

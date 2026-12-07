@@ -29,7 +29,6 @@
         primitiveUnits="userSpaceOnUse"
         color-interpolation-filters="sRGB"
       >
-        <feGaussianBlur in="SourceGraphic" stdDeviation="1.4" result="softSrc" />
         <feImage
           x="0"
           y="0"
@@ -39,11 +38,11 @@
           result="dispMap"
         />
 
-        <!-- Chromatic dispersion: Red channel bent strongest -->
+        <!-- Crisp prismatic chromatic dispersion directly on unblurred SourceGraphic -->
         <feDisplacementMap
-          in="softSrc"
+          in="SourceGraphic"
           in2="dispMap"
-          scale="44"
+          scale="42"
           xChannelSelector="R"
           yChannelSelector="G"
           result="dispR"
@@ -55,11 +54,10 @@
           result="chR"
         />
 
-        <!-- Green channel -->
         <feDisplacementMap
-          in="softSrc"
+          in="SourceGraphic"
           in2="dispMap"
-          scale="36"
+          scale="34"
           xChannelSelector="R"
           yChannelSelector="G"
           result="dispG"
@@ -71,11 +69,10 @@
           result="chG"
         />
 
-        <!-- Blue channel bent slightly less -->
         <feDisplacementMap
-          in="softSrc"
+          in="SourceGraphic"
           in2="dispMap"
-          scale="28"
+          scale="26"
           xChannelSelector="R"
           yChannelSelector="G"
           result="dispB"
@@ -89,7 +86,7 @@
 
         <feBlend in="chR" in2="chG" mode="screen" result="rg" />
         <feBlend in="rg" in2="chB" mode="screen" result="rgb" />
-        <feColorMatrix in="rgb" type="saturate" values="1.5" />
+        <feColorMatrix in="rgb" type="saturate" values="1.55" />
       </filter>
     </defs>
   </svg>
@@ -178,14 +175,6 @@
               <span class="set-sub">Stays open when unfocused · Higher graphics usage</span>
             </span>
             <input id="setPanelPinned" type="checkbox" />
-          </label>
-
-          <label class="set-row set-toggle">
-            <span>
-              <span class="set-label">Auto-refresh after chat</span>
-              <span class="set-sub">Zero-polling watch; active account only</span>
-            </span>
-            <input id="setAutoRefresh" type="checkbox" />
           </label>
 
           <label class="set-field">

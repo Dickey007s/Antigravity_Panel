@@ -27,9 +27,10 @@ fn dock_rect(work: Bounds, scale: f64, logical_height: f64, left: Option<i32>) -
 mod platform {
     use super::*;
     use std::ptr;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
     use std::sync::Mutex;
-    use tauri::{Position, WebviewWindow};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    use tauri::{Emitter, Position, WebviewWindow};
     use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, HMONITOR, MONITORINFO,
@@ -40,7 +41,8 @@ mod platform {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetCursorPos, GetWindowRect, PostMessageW, SetWindowPos,
         SPI_SETWORKAREA, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, WM_APP, WM_DISPLAYCHANGE,
-        WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING, WM_NCDESTROY, WM_SETTINGCHANGE,
+        WM_DPICHANGED, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_MOVING, WM_NCDESTROY,
+        WM_SETTINGCHANGE, WM_WINDOWPOSCHANGED,
     };
 
     const SUBCLASS: usize = 0xA672;
@@ -51,8 +53,33 @@ mod platform {
     struct SavedPosition { monitor_point: POINT, logical_left: f64 }
 
     static DRAGGING: AtomicBool = AtomicBool::new(false);
+    static LAST_MOVE_PING_MS: AtomicI64 = AtomicI64::new(0);
     static PLACEMENT: Mutex<Option<SavedPosition>> = Mutex::new(None);
     static HEIGHT: Mutex<f64> = Mutex::new(232.0);
+    static WINDOW_REF: Mutex<Option<WebviewWindow>> = Mutex::new(None);
+
+    fn now_ms() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0)
+    }
+
+    fn ping_backdrop(throttled: bool) {
+        if throttled {
+            let now = now_ms();
+            let prev = LAST_MOVE_PING_MS.load(Ordering::Relaxed);
+            if now - prev < 110 {
+                return;
+            }
+            LAST_MOVE_PING_MS.store(now, Ordering::Relaxed);
+        }
+        if let Ok(guard) = WINDOW_REF.lock() {
+            if let Some(win) = guard.as_ref() {
+                let _ = win.emit("backdrop-dirty", ());
+            }
+        }
+    }
 
     fn height() -> f64 {
         HEIGHT.lock().map(|h| *h).unwrap_or(232.0)
@@ -152,6 +179,14 @@ mod platform {
                 let result = DefSubclassProc(hwnd, msg, w, l);
                 DRAGGING.store(false, Ordering::Relaxed);
                 redock(hwnd, true);
+                ping_backdrop(false);
+                return result;
+            }
+            WM_WINDOWPOSCHANGED => {
+                let result = DefSubclassProc(hwnd, msg, w, l);
+                if dragging() {
+                    ping_backdrop(true);
+                }
                 return result;
             }
             WM_DPICHANGED | WM_DISPLAYCHANGE => {
@@ -162,11 +197,17 @@ mod platform {
                 if !dragging() { PostMessageW(hwnd, REDOCK, 0, 0); }
             }
             REDOCK => {
-                if !dragging() { redock(hwnd, false); }
+                if !dragging() {
+                    redock(hwnd, false);
+                    ping_backdrop(false);
+                }
                 return 0;
             }
             WM_NCDESTROY => {
                 DRAGGING.store(false, Ordering::Relaxed);
+                if let Ok(mut guard) = WINDOW_REF.lock() {
+                    *guard = None;
+                }
                 RemoveWindowSubclass(hwnd, Some(window_hook), id);
             }
             _ => {}
@@ -181,6 +222,9 @@ mod platform {
     pub fn prepare(window: &WebviewWindow, anchor: Option<Position>, logical_height: f64) {
         let Ok(handle) = window.hwnd() else { return };
         let hwnd = handle.0;
+        if let Ok(mut guard) = WINDOW_REF.lock() {
+            *guard = Some(window.clone());
+        }
         set_height(logical_height);
         unsafe { SetWindowSubclass(hwnd, Some(window_hook), SUBCLASS, 0); }
 

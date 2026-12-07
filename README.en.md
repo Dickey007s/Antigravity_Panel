@@ -32,7 +32,7 @@
 | **One-click switching** | Your saved accounts in one list; click one to switch. If its session has expired, sign in again in Antigravity. |
 | **`Alt` + `A`, always at hand** | The hotkey opens the panel; press it again to hide it. Change the combination to whatever suits you. |
 | **Quota at a glance** | Each account's 5-hour and weekly quotas side by side, turning yellow, then red, as they run low. |
-| **Quotas stay current** | Refresh the active account's quota from the menu, or enable auto-refresh after chat. Both apply only to the active account. |
+| **Quota via the official CLI** | Check Gemini's 5-hour and weekly limits on demand. Account rows show the last result with a confirmed owner. |
 | **Local credential storage** | Saved login snapshots stay on your PC, encrypted with Windows DPAPI. |
 | **Quiet in the tray** | Built in Rust. WebView2 is created only while the panel is open and released when it closes; the tray app keeps running. Start with Windows is optional. |
 
@@ -56,6 +56,8 @@ The main panel stays in English in both modes. Settings and account management f
 - **Move the panel:** drag the title bar; it snaps across monitors.
 - **Pin the panel:** turn on **Pin panel** in settings to keep it open when it loses focus. A pinned panel keeps rendering while it is visible.
 - **More:** the `···` menu at the top right has **Refresh quotas**, **Manage accounts…**, and **设置…** (Settings in English mode).
+
+**Quota sync** requires the [Antigravity CLI](https://antigravity.google/docs/cli/getting-started/) `1.5.24` or later on Windows. Clicking **Refresh quotas** runs a single headless `agy --log-file <temp> usage --json` command, captures both the Gemini 5-hour/weekly quotas and the exact authenticated email from that same CLI run, and immediately updates and persists only the matching saved account row. Desktop account switching is unchanged, and there is no background polling.
 
 ## Updates
 

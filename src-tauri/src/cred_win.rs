@@ -46,13 +46,6 @@ mod tests {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct OAuthTokenInfo {
-    pub access_token: Option<String>,
-    pub refresh_token: Option<String>,
-    pub expiry: Option<String>,
-}
-
 fn roaming_antigravity_dir() -> Option<PathBuf> {
     std::env::var("APPDATA")
         .ok()
@@ -91,74 +84,11 @@ fn update_app_storage_email(email: &str) {
     }
 }
 
-pub fn extract_oauth_tokens(snap: &CredentialSnapshot) -> Option<OAuthTokenInfo> {
+pub fn extract_oauth_access_token(snap: &CredentialSnapshot) -> Option<String> {
     let bytes = B64.decode(&snap.blob_b64).ok()?;
-    let text = String::from_utf8(bytes).ok()?;
-    let val: serde_json::Value = serde_json::from_str(&text).ok()?;
-    let token_obj = val.get("token").unwrap_or(&val);
-    let access_token = token_obj
-        .get("access_token")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
-    let refresh_token = token_obj
-        .get("refresh_token")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
-    let expiry = token_obj
-        .get("expiry")
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string());
-    Some(OAuthTokenInfo {
-        access_token,
-        refresh_token,
-        expiry,
-    })
-}
-
-pub fn update_snapshot_access_token(
-    snap: &mut CredentialSnapshot,
-    new_access_token: &str,
-    expires_in_secs: i64,
-) -> bool {
-    let Ok(bytes) = B64.decode(&snap.blob_b64) else {
-        return false;
-    };
-    let Ok(text) = String::from_utf8(bytes) else {
-        return false;
-    };
-    let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return false;
-    };
-    let new_expiry = (chrono::Utc::now() + chrono::Duration::seconds(expires_in_secs.max(60)))
-        .to_rfc3339();
-
-    if let Some(tok_obj) = val.get_mut("token").and_then(|v| v.as_object_mut()) {
-        tok_obj.insert(
-            "access_token".to_string(),
-            serde_json::Value::String(new_access_token.to_string()),
-        );
-        tok_obj.insert(
-            "expiry".to_string(),
-            serde_json::Value::String(new_expiry),
-        );
-    } else if let Some(root_obj) = val.as_object_mut() {
-        root_obj.insert(
-            "access_token".to_string(),
-            serde_json::Value::String(new_access_token.to_string()),
-        );
-        root_obj.insert(
-            "expiry".to_string(),
-            serde_json::Value::String(new_expiry),
-        );
-    } else {
-        return false;
-    }
-
-    if let Ok(updated_bytes) = serde_json::to_vec(&val) {
-        snap.blob_b64 = B64.encode(updated_bytes);
-        return true;
-    }
-    false
+    let val: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    val.get("token").unwrap_or(&val).get("access_token")?
+        .as_str().map(str::to_owned)
 }
 
 pub fn save_encrypted_slot(slot_id: &str, snap: &CredentialSnapshot) -> Result<(), String> {
@@ -185,25 +115,6 @@ pub fn delete_encrypted_slot(slot_id: &str) -> Result<(), String> {
         fs::remove_file(&path).map_err(|e| format!("Remove vault slot failed: {e}"))?;
     }
     Ok(())
-}
-
-pub fn save_oauth_secret(secret: &str) -> Result<(), String> {
-    let path = vault_dir()?.join("oauth_secret.dpapi");
-    if secret.trim().is_empty() {
-        if path.exists() {
-            let _ = fs::remove_file(&path);
-        }
-        return Ok(());
-    }
-    let protected = dpapi_protect(secret.trim().as_bytes())?;
-    fs::write(&path, protected).map_err(|e| format!("Save OAuth secret failed: {e}"))
-}
-
-pub fn load_oauth_secret() -> Option<String> {
-    let path = vault_dir().ok()?.join("oauth_secret.dpapi");
-    let encrypted = fs::read(path).ok()?;
-    let plain = dpapi_unprotect(&encrypted).ok()?;
-    String::from_utf8(plain).ok().filter(|s| !s.trim().is_empty())
 }
 
 #[cfg(windows)]

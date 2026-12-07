@@ -6,7 +6,6 @@ const zh = {
   Settings: 'Settings', 'Settings…': 'Settings…',
   'Launch at Windows startup': '开机启动', 'Starts silently in tray': '启动后静默驻留托盘',
   'Pin panel': '固定面板', 'Stays open when unfocused · Higher graphics usage': '失焦时保持显示 · 增加图形渲染开销',
-  'Auto-refresh after chat': '对话后自动刷新', 'Zero-polling watch; active account only': '无轮询，仅刷新当前账号',
   'Antigravity executable': 'Antigravity 程序路径', 'Auto-detected Antigravity.exe': '自动识别 Antigravity.exe',
   'Global panel shortcut': '全局面板快捷键', Apply: '应用', Save: '保存',
   'Desktop shortcut': '桌面快捷方式', Quit: '退出', Language: 'Language',
@@ -16,7 +15,7 @@ const zh = {
   'Release repository not configured': '未绑定发布仓库', 'Unable to check right now': '暂时无法检查',
   'Installer opened in the browser': '已在浏览器打开安装包下载',
   'Capturing current Antigravity login…': '正在保存当前 Antigravity 登录…',
-  'Synced {account}': '已同步 {account}', account: '账号',
+  'Desktop login saved.': '已保存桌面登录。',
   'Opening {email}…': '正在启动 {email}…', 'Launched {email}': '已启动 {email}',
   'Switching to {email}…': '正在切换到 {email}…', 'Selected {email}': '已选择 {email}',
   'Switched to {email}': '已切换到 {email}', 'Marked {email} as current': '已将 {email} 设为当前账号',
@@ -26,17 +25,22 @@ const zh = {
   'No saved accounts. Sign in to Antigravity and capture the current login.': '没有已保存的账号。请先登录 Antigravity，再保存当前登录。',
   'Signing out & opening fresh Antigravity login…': '正在退出并打开 Antigravity 登录…',
   'Sign in inside Antigravity, then click + Capture current login': '请先登录 Antigravity，再点击「保存当前登录」',
-  'Refreshing active quota…': '正在刷新当前账号额度…', 'Active quota synced': '当前账号额度已同步',
+  'Checking Gemini quotas with the CLI…': '正在通过 CLI 同步 Gemini 额度…',
+  'Updated quotas for {email}': '已更新 {email} 的额度',
+  'Signed in as {email} (not in panel)': 'CLI 当前登录为 {email}（尚未添加到面板）',
+  'Could not confirm which account the CLI queried.': '无法确认 CLI 当前查询的账号身份。',
+  'Antigravity CLI was not found. Install agy 1.5.24 or later.': '未找到 Antigravity CLI。请安装 agy 1.5.24 或更新版本。',
+  'Update Antigravity CLI to 1.5.24 or later.': '请将 Antigravity CLI 更新到 1.5.24 或更新版本。',
+  'The CLI did not return Gemini quotas. Check your sign-in in agy.': 'CLI 没有返回 Gemini 额度。请检查 agy 的登录状态。',
+  'Antigravity CLI quota refresh timed out.': 'Antigravity CLI 额度查询超时。',
+  'A CLI quota query is already running.': '正在查询额度，无需重复点击。',
   'Enabled startup launch': '已开启开机启动', 'Disabled startup launch': '已关闭开机启动',
   'Panel pinned': '面板已固定', 'Panel unpinned': '已取消固定', 'Shortcut set to {shortcut}': '快捷键已设为 {shortcut}',
   'Settings saved': '设置已保存', 'Desktop shortcut created': '已创建桌面快捷方式',
-  'Session expired. Re-login in Antigravity and sync the account.': '会话已过期。请在 Antigravity 重新登录，再同步当前账号。',
   'Remove {email} from the panel?': '从面板中移除 {email}？',
 };
 
-// The two navigation labels deliberately use the other language so someone in
-// the wrong locale can still find the way back. Language choices name themselves.
-const enNavigation = { Settings: '设置', 'Settings…': '设置…', Language: '语言' };
+const enNavigation = {};
 let locale = 'en';
 export const language = () => locale;
 

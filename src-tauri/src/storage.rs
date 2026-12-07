@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -47,14 +47,8 @@ pub struct AppSettings {
     pub panel_pinned: bool,
     #[serde(default = "default_true")]
     pub restart_on_switch: bool,
-    #[serde(default = "default_true")]
-    pub auto_refresh_on_chat: bool,
     #[serde(default)]
     pub antigravity_exe: Option<String>,
-    #[serde(default)]
-    pub oauth_client_id: Option<String>,
-    #[serde(default)]
-    pub has_oauth_secret: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -82,10 +76,7 @@ impl Default for AppSettings {
             panel_hotkey: crate::panel_hotkey::default_shortcut(),
             panel_pinned: false,
             restart_on_switch: true,
-            auto_refresh_on_chat: true,
             antigravity_exe: None,
-            oauth_client_id: None,
-            has_oauth_secret: false,
         }
     }
 }
@@ -151,31 +142,6 @@ pub fn edit_config<T>(
     Ok((result, cfg))
 }
 
-/// Remote reads can finish after a color change, capture, or removal. Merge only quotas.
-pub fn save_quota_updates(
-    updates: impl IntoIterator<Item = (String, String, QuotaData)>,
-) -> Result<(), String> {
-    let mut incoming: HashMap<_, _> = updates
-        .into_iter()
-        .map(|(id, email, quota)| (id, (email, quota)))
-        .collect();
-    edit_config(|cfg| {
-        merge_quota_updates(cfg, &mut incoming);
-        Ok(())
-    })?;
-    Ok(())
-}
-
-fn merge_quota_updates(cfg: &mut AppConfig, incoming: &mut HashMap<String, (String, QuotaData)>) {
-    for account in &mut cfg.accounts {
-        if let Some((email, quota)) = incoming.remove(&account.id) {
-            if account.email.eq_ignore_ascii_case(&email) {
-                account.quota = quota;
-            }
-        }
-    }
-}
-
 fn load_config_locked() -> Result<AppConfig, String> {
     let path = config_path()?;
     if !path.exists() {
@@ -188,7 +154,6 @@ fn load_config_locked() -> Result<AppConfig, String> {
         serde_json::from_str(&text).map_err(|e| format!("Invalid accounts.json: {e}"))?;
 
     let vault = vault_dir()?;
-    let now = chrono::Utc::now();
     let mut dirty = false;
 
     for acc in &mut cfg.accounts {
@@ -227,33 +192,10 @@ fn load_config_locked() -> Result<AppConfig, String> {
         dirty = true;
     }
 
-    // A full or expired window is idle until its next real use; no fixed deadline.
-    for acc in &mut cfg.accounts {
-        dirty |= normalize_quota_window(&mut acc.quota.five_pct, &mut acc.quota.five_reset_at, now);
-        dirty |= normalize_quota_window(&mut acc.quota.week_pct, &mut acc.quota.week_reset_at, now);
-    }
-
-    cfg.settings.has_oauth_secret = vault.join("oauth_secret.dpapi").exists();
     if dirty {
         let _ = save_config(&cfg);
     }
     Ok(cfg)
-}
-
-fn normalize_quota_window(
-    pct: &mut Option<u8>,
-    reset: &mut Option<String>,
-    now: chrono::DateTime<chrono::Utc>,
-) -> bool {
-    let Some(time) = reset.as_deref() else { return false };
-    if *pct == Some(100) || chrono::DateTime::parse_from_rfc3339(time)
-        .is_ok_and(|dt| dt.with_timezone(&chrono::Utc) <= now)
-    {
-        *pct = Some(100);
-        *reset = None;
-        return true;
-    }
-    false
 }
 
 fn save_config(cfg: &AppConfig) -> Result<(), String> {
@@ -317,23 +259,10 @@ mod tests {
     }
 
     #[test]
-    fn legacy_account_defaults_to_auto_and_quota_merge_preserves_color() {
+    fn legacy_account_defaults_to_auto_color_and_unknown_quota() {
         let legacy = r#"{"id":"a1","email":"user1@example.test","bound":true}"#;
-        let mut cfg = AppConfig {
-            accounts: vec![serde_json::from_str(legacy).unwrap(), account(2)],
-            active_id: "a2".into(),
-            ..AppConfig::default()
-        };
-        assert_eq!(cfg.accounts[0].color, None);
-        cfg.accounts[0].color = Some(AccountColor::Purple);
-        let refreshed = QuotaData { week_pct: Some(75), ..QuotaData::default() };
-        merge_quota_updates(&mut cfg, &mut HashMap::from([
-            ("a1".into(), ("user1@example.test".into(), refreshed.clone())),
-            ("a2".into(), ("previous-owner@example.test".into(), refreshed)),
-        ]));
-        assert_eq!(cfg.accounts[0].quota.week_pct, Some(75));
-        assert_eq!(cfg.accounts[0].color, Some(AccountColor::Purple));
-        assert_eq!(cfg.accounts[1].quota.week_pct, None);
-        assert_eq!(cfg.active_id, "a2");
+        let account: AccountEntry = serde_json::from_str(legacy).unwrap();
+        assert_eq!(account.color, None);
+        assert_eq!(account.quota.week_pct, None);
     }
 }

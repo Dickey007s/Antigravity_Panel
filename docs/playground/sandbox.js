@@ -18,7 +18,7 @@
     const names = ['studio', 'workbench', 'research', 'drafts', 'archive', 'editor'];
     config = {
       active_id: 'demo-1',
-      settings: { restart_on_switch: true, auto_refresh_on_chat: true, antigravity_exe: null, panel_hotkey: 'Alt+A', panel_pinned: false },
+      settings: { restart_on_switch: true, antigravity_exe: null, panel_hotkey: 'Alt+A', panel_pinned: false },
       accounts: names.map((name, index) => ({
         id: 'demo-' + (index + 1), email: name + '@example.test', bound: true,
         quota: {
@@ -138,7 +138,26 @@
         account.color = args.color;
         return snapshot();
       }
-      case 'refresh_active_quota': await sleep(420); return snapshot();
+      case 'refresh_cli_quota': {
+        await sleep(420);
+        const active = config.accounts.find(a => a.id === config.active_id) ?? config.accounts[0];
+        if (active) {
+          active.quota = {
+            ...active.quota,
+            five_pct: 76,
+            week_pct: 83,
+            updated_at: new Date().toISOString(),
+            source: 'cli_usage',
+          };
+        }
+        return {
+          state: snapshot(),
+          email: active?.email ?? '',
+          matched_account: Boolean(active),
+          five_pct: 76,
+          week_pct: 83,
+        };
+      }
       case 'set_restart_on_switch': config.settings.restart_on_switch = args.enabled; return snapshot();
       case 'set_autostart': autostart = args.enabled; return snapshot();
       case 'set_app_language':
@@ -148,9 +167,8 @@
       case 'set_panel_pinned': config.settings.panel_pinned = args.enabled; break;
       case 'set_panel_hotkey': config.settings.panel_hotkey = args.shortcut; return args.shortcut;
       case 'get_update_info':
-      case 'check_update': return { current: '0.1.2', status: 'current' };
+      case 'check_update': return { current: '0.1.3', status: 'current' };
       case 'update_settings':
-        config.settings.auto_refresh_on_chat = args.autoRefreshOnChat;
         config.settings.antigravity_exe = args.antigravityExe;
         return snapshot();
       case 'sign_out_and_relogin': await sleep(370); setRunning(false); return snapshot();
