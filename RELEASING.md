@@ -11,7 +11,7 @@
 1. 同步更新 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 中的应用版本。创建与版本一致的 `vX.Y.Z` Git 标签。
 2. 推送标签后，Windows 工作流校验版本、跑 Rust 单元测试、生成一个含中英文选择的 NSIS 安装包，并上传 **草稿** Release。工作流自动用当前仓库标识绑定更新检查，不需要个人访问令牌。
 3. 用干净 Windows 用户测试首次安装、语言切换、覆盖安装、卸载、关窗释放 WebView2，以及与准备支持的 Antigravity 版本交互。再填写 Release notes 和已实测的 Antigravity 版本，并发布为 Latest。
-4. 通过旧版 Settings 检查到新版本，核对官网直链和 SHA-256。不要删改已发布的版本；用新的修复版本处理问题。
+4. 通过旧版 Settings 检查到新版本，核对官网直链和 SHA-256。即使只是重新打包，也不要替换已发布的安装包：旧客户端只提示版本号更高的稳定版。请递增补丁版本号，创建新标签并发布为 Latest。
 
 也可在 **Actions → Windows release → Run workflow** 选择 `main` 验证测试与安装包构建。手动运行不打标签，也不会创建 Release。
 

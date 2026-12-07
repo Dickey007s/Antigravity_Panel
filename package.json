@@ -1,6 +1,6 @@
 {
   "name": "antigravity-panel",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Lightweight tray account switcher & quota panel for Antigravity",
   "scripts": {

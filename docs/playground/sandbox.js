@@ -148,7 +148,7 @@
       case 'set_panel_pinned': config.settings.panel_pinned = args.enabled; break;
       case 'set_panel_hotkey': config.settings.panel_hotkey = args.shortcut; return args.shortcut;
       case 'get_update_info':
-      case 'check_update': return { current: '0.1.1', status: 'current' };
+      case 'check_update': return { current: '0.1.2', status: 'current' };
       case 'update_settings':
         config.settings.auto_refresh_on_chat = args.autoRefreshOnChat;
         config.settings.antigravity_exe = args.antigravityExe;
