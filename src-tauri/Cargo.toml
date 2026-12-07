@@ -1,6 +1,6 @@
 [package]
 name = "antigravity-panel"
-version = "0.1.4"
+version = "0.1.5"
 description = "Antigravity Account Panel"
 authors = ["Dinking"]
 edition = "2021"

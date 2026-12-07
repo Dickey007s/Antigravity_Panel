@@ -23,6 +23,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
   };
   const OFFLINE_ORB = ['rgba(138,138,138,.46)', 'rgba(174,174,174,.42)', 'rgba(232,232,232,.48)'];
   const PROCESS_CHECK_MS = 1000;
+  const PROCESS_IDLE_PINNED_MS = 2500;
 
   // Account pool defaults cycle in this order. An explicit color overrides just that account.
   const PALETTES = [
@@ -96,6 +97,8 @@ import { bindStaticUi, language, tr } from './i18n.js';
   const state = {
     panelState: null,
     panelVisible: false,
+    windowFocused: document.hasFocus(),
+    pointerInside: false,
     antigravityRunning: false,
     pendingAccountId: null,
     accountMutation: false,
@@ -104,6 +107,12 @@ import { bindStaticUi, language, tr } from './i18n.js';
     toastTimer: null,
     renderedIdsKey: '',
   };
+
+  function isPanelEngaged() {
+    return !state.panelState?.config.settings?.panel_pinned ||
+      state.windowFocused ||
+      state.pointerInside;
+  }
 
   const glowsEl = document.getElementById('glows');
   const boardGlow = glowsEl.querySelector('.board-glow');
@@ -456,7 +465,8 @@ import { bindStaticUi, language, tr } from './i18n.js';
 
     const nowMs = Date.now();
     let earliestNextTick = Infinity;
-    const canAnimate = state.panelVisible && manageSheet.hidden && settingsSheet.hidden;
+    const sheetsHidden = manageSheet.hidden && settingsSheet.hidden;
+    const canAnimate = state.panelVisible && sheetsHidden && isPanelEngaged();
 
     for (let i = 0; i < accounts.length; i++) {
       const acc = accounts[i];
@@ -506,7 +516,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
       );
     }
     boardGlow.classList.toggle('is-active', Boolean(activeGlowRow));
-    if (canAnimate) syncBoardGlow();
+    if (state.panelVisible && sheetsHidden) syncBoardGlow();
 
     const restartOn = Boolean(config.settings?.restart_on_switch);
     if (menuRestart.getAttribute('aria-checked') !== String(restartOn)) {
@@ -553,7 +563,8 @@ import { bindStaticUi, language, tr } from './i18n.js';
     }
   }
 
-  const BACKDROP_CHECK_MS = 450;
+  const BACKDROP_ACTIVE_MS = 450;
+  const BACKDROP_IDLE_PINNED_MS = 1600;
   let processTimer = null;
   let backdropTimer = null;
   let visibilityRevision = 0;
@@ -584,7 +595,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     backdropRequest = request;
     try {
       const cap = await invoke('refresh_backdrop', { appliedRevision: glass.revision, includeToast });
-      if (state.panelVisible && visibility === visibilityRevision && cap) glass.apply(cap);
+      if (state.panelVisible && visibility === visibilityRevision && cap) await glass.apply(cap);
     } catch {
       // Keep the last good backdrop if Windows can't sample behind the panel.
     } finally {
@@ -599,19 +610,32 @@ import { bindStaticUi, language, tr } from './i18n.js';
   function scheduleBackdropTick(visibility) {
     clearTimeout(backdropTimer);
     if (!state.panelVisible || visibility !== visibilityRevision) return;
+    const delay = isPanelEngaged() ? BACKDROP_ACTIVE_MS : BACKDROP_IDLE_PINNED_MS;
     backdropTimer = setTimeout(async () => {
       await refreshVisibleBackdrop(visibility);
       scheduleBackdropTick(visibility);
-    }, BACKDROP_CHECK_MS);
+    }, delay);
   }
 
   async function watchAntigravity(visibility) {
+    clearTimeout(processTimer);
     if (!state.panelVisible || visibility !== visibilityRevision) return;
     // A transient IPC failure is retried on the next tick without a toast every second.
     await probeAntigravity().catch(() => {});
     if (state.panelVisible && visibility === visibilityRevision) {
-      processTimer = setTimeout(() => watchAntigravity(visibility), PROCESS_CHECK_MS);
+      const delay = isPanelEngaged() ? PROCESS_CHECK_MS : PROCESS_IDLE_PINNED_MS;
+      processTimer = setTimeout(() => watchAntigravity(visibility), delay);
     }
+  }
+
+  function setEngagement(patch) {
+    const wasEngaged = isPanelEngaged();
+    Object.assign(state, patch);
+    const nowEngaged = isPanelEngaged();
+    if (!state.panelVisible || wasEngaged === nowEngaged) return;
+    render();
+    if (nowEngaged) refreshVisibleBackdrop(visibilityRevision);
+    scheduleBackdropTick(visibilityRevision);
   }
 
   function setPanelVisible(visible) {
@@ -619,6 +643,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     state.panelVisible = visible;
     const visibility = ++visibilityRevision;
     if (visible) {
+      state.windowFocused = document.hasFocus();
       render();
       refreshState();
       if (!toastEl.hidden) refreshVisibleBackdrop(visibility);
@@ -627,6 +652,7 @@ import { bindStaticUi, language, tr } from './i18n.js';
     } else {
       clearTimeout(processTimer);
       clearTimeout(backdropTimer);
+      state.pointerInside = false;
       state.antigravityRunning = false;
       setMenuOpen(false);
       clearBoundaryTimer();
@@ -954,6 +980,8 @@ import { bindStaticUi, language, tr } from './i18n.js';
         state.panelState.config.settings.panel_pinned = enabled;
         panelStateRevision++;
       }
+      render();
+      scheduleBackdropTick(visibilityRevision);
       showToast(enabled ? 'Panel pinned' : 'Panel unpinned');
     } catch (err) {
       setPanelPinned.checked = !enabled;
@@ -1059,6 +1087,11 @@ import { bindStaticUi, language, tr } from './i18n.js';
   setQuitBtn.addEventListener('click', () => {
     invoke('quit_app');
   });
+
+  window.addEventListener('focus', () => setEngagement({ windowFocused: true }));
+  window.addEventListener('blur', () => setEngagement({ windowFocused: false }));
+  stageEl.addEventListener('pointerenter', () => setEngagement({ pointerInside: true }));
+  stageEl.addEventListener('pointerleave', () => setEngagement({ pointerInside: false }));
 
   document.addEventListener('click', (e) => {
     if (e.target === stageEl) {

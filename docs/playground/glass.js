@@ -1,10 +1,13 @@
 // Shared zero-WebGL SVG Liquid Glass optical engine for the panel and toast.
 // Generates a true Snell's Law convex meniscus displacement map per surface size
-// so text & UI behind the curved rim bend sharply with vivid RGB prism dispersion.
+// and blits decoded desktop captures in-place onto a single 2D canvas texture,
+// bypassing Blink's URL MemoryCache and Chromium's historical GpuImageDecodeCache.
 
 const mapCache = new Map();
 const MAX_MAPS = 8;
 const GLASS_IOR = 1.52;
+let decodeScratch = new Uint8Array(65536);
+let fallbackImage = null;
 
 function displacementMap(w, h, cornerRadius, bevelWidth) {
   const key = `${w}x${h}:${cornerRadius}:${bevelWidth}`;
@@ -73,9 +76,50 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+function dataUrlToBlob(dataUrl) {
+  const comma = dataUrl.indexOf(',');
+  if (comma === -1) return null;
+  const header = dataUrl.slice(5, comma);
+  const semi = header.indexOf(';');
+  const mime = semi === -1 ? (header || 'image/png') : header.slice(0, semi);
+  const b64 = dataUrl.slice(comma + 1);
+  const maxBytes = Math.ceil(b64.length * 0.75) + 4;
+  if (decodeScratch.length < maxBytes) {
+    decodeScratch = new Uint8Array(Math.max(maxBytes, decodeScratch.length * 2));
+  }
+  let len = 0;
+  if (typeof decodeScratch.setFromBase64 === 'function') {
+    len = decodeScratch.setFromBase64(b64).written;
+  } else {
+    const bin = atob(b64);
+    len = bin.length;
+    for (let i = 0; i < len; i++) decodeScratch[i] = bin.charCodeAt(i);
+  }
+  return new Blob([decodeScratch.subarray(0, len)], { type: mime });
+}
+
+async function decodeFrame(dataUrl) {
+  if (typeof createImageBitmap === 'function') {
+    const blob = dataUrlToBlob(dataUrl);
+    if (!blob) return null;
+    const bmp = await createImageBitmap(blob);
+    return { source: bmp, width: bmp.width, height: bmp.height, close: () => bmp.close() };
+  }
+  if (!fallbackImage) fallbackImage = new Image();
+  fallbackImage.src = dataUrl;
+  await fallbackImage.decode();
+  return {
+    source: fallbackImage,
+    width: fallbackImage.naturalWidth,
+    height: fallbackImage.naturalHeight,
+    close: () => fallbackImage.removeAttribute('src'),
+  };
+}
+
 function mountSurface(element, filter, cornerRadius, bevelWidth) {
   element.prepend(document.getElementById('glassLayers').content.cloneNode(true));
-  const image = element.querySelector('.liquid-backdrop-img');
+  const canvas = element.querySelector('.liquid-backdrop-img');
+  const ctx = canvas.getContext('2d');
   const map = filter.querySelector('feImage');
   let lastSize = '';
 
@@ -94,7 +138,7 @@ function mountSurface(element, filter, cornerRadius, bevelWidth) {
     map.setAttribute('href', url);
   }
 
-  return { element, image, syncBounds };
+  return { element, canvas, ctx, revision: 0, syncBounds };
 }
 
 export function createGlass(panel, toast) {
@@ -110,29 +154,45 @@ export function createGlass(panel, toast) {
   const main = mountSurface(panel, mainFilter, 28, 14);
   const notice = mountSurface(toast, toastFilter, 14, 8);
   let frame = null;
+  let latestRevision = 0;
 
-  function applyLight(capture) {
-    const luma = typeof capture.edge_luma === 'number' ? capture.edge_luma : 0;
+  function applyLight(meta) {
+    const luma = typeof meta.edge_luma === 'number' ? meta.edge_luma : 0;
     const light = smoothstep(0.60, 0.92, luma);
     stage.style.setProperty('--glass-light', light.toFixed(3));
   }
 
-  function updateImage(surface, capture) {
-    const scale = capture.scale_factor || window.devicePixelRatio || 1;
-    const height = `${capture.phys_height / scale}px`;
-    if (surface.image.style.height !== height) surface.image.style.height = height;
-    if (surface.image.getAttribute('src') !== capture.data_url) surface.image.src = capture.data_url;
+  function blitSurface(surface, source, width, height, meta) {
+    if (!surface.ctx) return;
+    const scale = meta.scale_factor || window.devicePixelRatio || 1;
+    const cssHeight = `${meta.phys_height / scale}px`;
+    if (surface.canvas.style.height !== cssHeight) surface.canvas.style.height = cssHeight;
+    if (surface.canvas.width !== width || surface.canvas.height !== height) {
+      surface.canvas.width = width;
+      surface.canvas.height = height;
+    }
+    surface.ctx.drawImage(source, 0, 0);
+    surface.revision = meta.revision;
+  }
+
+  function clearSurface(surface) {
+    if (surface.canvas.width || surface.canvas.height) {
+      surface.canvas.width = 0;
+      surface.canvas.height = 0;
+    }
+    surface.revision = 0;
   }
 
   function syncToast() {
     notice.syncBounds();
-    if (toast.hidden) return;
-    if (frame?.includes_toast) {
-      notice.image.style.left = `${-toast.offsetLeft}px`;
-      notice.image.style.top = `${-toast.offsetTop}px`;
-      updateImage(notice, frame);
-    } else {
-      notice.image.removeAttribute('src');
+    if (toast.hidden || !frame?.includes_toast || !main.canvas.width) {
+      clearSurface(notice);
+      return;
+    }
+    notice.canvas.style.left = `${-toast.offsetLeft}px`;
+    notice.canvas.style.top = `${-toast.offsetTop}px`;
+    if (notice.revision !== frame.revision) {
+      blitSurface(notice, main.canvas, main.canvas.width, main.canvas.height, frame);
     }
   }
 
@@ -150,13 +210,30 @@ export function createGlass(panel, toast) {
   stage.style.setProperty('--glass-light', '0');
 
   return {
-    get revision() { return frame?.revision ?? 0; },
-    apply(capture) {
-      if (!capture?.data_url || capture.revision <= (frame?.revision ?? 0)) return;
-      frame = capture;
-      applyLight(capture);
-      updateImage(main, capture);
-      syncToast();
+    get revision() { return latestRevision; },
+    async apply(capture) {
+      if (!capture?.data_url || capture.revision <= latestRevision) return;
+      const meta = {
+        revision: capture.revision,
+        phys_height: capture.phys_height,
+        scale_factor: capture.scale_factor,
+        includes_toast: Boolean(capture.includes_toast),
+        edge_luma: capture.edge_luma,
+      };
+      latestRevision = meta.revision;
+      let decoded = null;
+      try {
+        decoded = await decodeFrame(capture.data_url);
+        if (!decoded || meta.revision !== latestRevision) return;
+        frame = meta;
+        applyLight(meta);
+        blitSurface(main, decoded.source, decoded.width, decoded.height, meta);
+        syncToast();
+      } catch {
+        if (latestRevision === meta.revision) latestRevision = frame?.revision ?? 0;
+      } finally {
+        decoded?.close();
+      }
     },
     syncToast,
   };

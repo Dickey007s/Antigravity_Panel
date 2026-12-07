@@ -463,7 +463,16 @@ fn request_panel(app: &AppHandle, anchor: Option<Position>, toggle: bool) {
         let mut config = template.clone();
         let count = load_config().map(|cfg| cfg.accounts.len()).unwrap_or(1);
         config.height = logical_height_for_count(count) + TOAST_LANE_HEIGHT;
-        let window = match WebviewWindowBuilder::from_config(&app, &config).and_then(|builder| builder.build()) {
+        const WEBVIEW_BROWSER_ARGS: &str = concat!(
+            "--force-gpu-mem-available-mb=64 ",
+            "--js-flags=--max-old-space-size=64 ",
+            "--renderer-process-limit=1 ",
+            "--disable-extensions ",
+            "--disable-features=Translate,msTranslate,msWebOOUI,msPdfOOUI,AutofillServerCommunication,MediaRouter,OptimizationHints"
+        );
+        let window = match WebviewWindowBuilder::from_config(&app, &config)
+            .and_then(|builder| builder.additional_browser_args(WEBVIEW_BROWSER_ARGS).build())
+        {
             Ok(window) => window,
             Err(err) => {
                 eprintln!("Could not open Antigravity panel: {err}");
